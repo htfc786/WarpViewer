@@ -1,128 +1,68 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, provide, onMounted, onUnmounted } from 'vue'
+import { CanvasDisplay, type Transform } from './engine/CanvasDisplay'
+import { EventHandler } from './engine/EventHandler'
 
 // Canvas 引用
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 
-// 画布上下文
-const ctx = ref<CanvasRenderingContext2D | null>(null)
+// 引擎实例
+const canvasDisplay = ref<CanvasDisplay | null>(null)
+const eventHandler = ref<EventHandler | null>(null)
 
-// 鼠标状态
-const isDragging = ref(false)
-const lastMousePos = ref({ x: 0, y: 0 })
+// 当前变换状态（用于状态栏显示）
+const transform = ref<Transform>({ translateX: 0, translateY: 0, scale: 1 })
 
-// 画布变换状态：平移和缩放
-const transform = ref({
-  translateX: 0,
-  translateY: 0,
-  scale: 1,
+// 图片信息占位（未来可填充真实数据）
+const imageInfo = ref({
+  fileName: '未加载',
+  dimensions: '- × -',
+  format: '-',
+  size: '- KB',
 })
 
-// 初始化画布上下文
-const initCanvas = () => {
+// 初始化引擎
+const initEngine = () => {
   if (!canvasRef.value) return
-  const canvas = canvasRef.value
-  ctx.value = canvas.getContext('2d')
-  // 设置画布尺寸为容器尺寸（通过 CSS 保证撑满）
-  canvas.width = canvas.clientWidth
-  canvas.height = canvas.clientHeight
-  // 绘制一个简单的占位背景，方便观察画布区域
-  drawPlaceholder()
+
+  // 创建显示引擎
+  canvasDisplay.value = new CanvasDisplay(canvasRef.value)
+
+  // 创建事件处理器
+  eventHandler.value = new EventHandler({
+    canvas: canvasRef.value,
+    initialTransform: transform.value,
+    onTransformChange: (newTransform) => {
+      transform.value = newTransform
+      // 变换改变时重绘占位（后续可绘制图片）
+      canvasDisplay.value?.drawPlaceholder()
+    },
+  })
+
+  // 绘制初始占位
+  canvasDisplay.value.drawPlaceholder()
 }
 
-// 绘制占位背景（纯白色，无网格）
-const drawPlaceholder = () => {
-  if (!ctx.value || !canvasRef.value) return
-  const ctx2d = ctx.value
-  const { width, height } = canvasRef.value
-
-  // 清除画布
-  ctx2d.clearRect(0, 0, width, height)
-
-  // 填充纯白色背景
-  ctx2d.fillStyle = '#ffffff'
-  ctx2d.fillRect(0, 0, width, height)
-
-  // 绘制一个居中的提示文字（深灰色）
-  ctx2d.fillStyle = '#555'
-  ctx2d.font = '16px sans-serif'
-  ctx2d.textAlign = 'center'
-  ctx2d.textBaseline = 'middle'
-  ctx2d.fillText('Canvas 查看器 (待加载图片)', width / 2, height / 2)
-}
-
-// 鼠标按下事件：开始拖拽
-const onMouseDown = (e: MouseEvent) => {
-  isDragging.value = true
-  lastMousePos.value = { x: e.clientX, y: e.clientY }
-  // 阻止默认行为，避免文本选择等
-  e.preventDefault()
-}
-
-// 鼠标移动事件：更新拖拽平移
-const onMouseMove = (e: MouseEvent) => {
-  if (!isDragging.value) return
-  const deltaX = e.clientX - lastMousePos.value.x
-  const deltaY = e.clientY - lastMousePos.value.y
-  lastMousePos.value = { x: e.clientX, y: e.clientY }
-
-  // 更新平移
-  transform.value.translateX += deltaX
-  transform.value.translateY += deltaY
-
-  // 这里可以触发重绘（后续实现图片渲染时使用）
-  // 暂时只更新占位背景
-  drawPlaceholder()
-}
-
-// 鼠标抬起事件：结束拖拽
-const onMouseUp = () => {
-  isDragging.value = false
-}
-
-// 滚轮事件：缩放
-const onWheel = (e: WheelEvent) => {
-  e.preventDefault()
-  const delta = e.deltaY > 0 ? 0.9 : 1.1 // 向下滚缩小，向上滚放大
-  const oldScale = transform.value.scale
-  const newScale = Math.max(0.1, Math.min(10, oldScale * delta))
-
-  // 以鼠标位置为缩放中心
-  if (canvasRef.value) {
-    const rect = canvasRef.value.getBoundingClientRect()
-    const mouseX = e.clientX - rect.left
-    const mouseY = e.clientY - rect.top
-
-    // 计算缩放前后的坐标偏移
-    const scaleFactor = newScale / oldScale
-    transform.value.translateX = mouseX - (mouseX - transform.value.translateX) * scaleFactor
-    transform.value.translateY = mouseY - (mouseY - transform.value.translateY) * scaleFactor
-  }
-
-  transform.value.scale = newScale
-
-  // 暂时只更新占位背景
-  drawPlaceholder()
-}
-
-// 窗口大小变化时重新调整画布尺寸
+// 窗口大小变化时重新调整画布
 const onResize = () => {
-  if (!canvasRef.value) return
-  const canvas = canvasRef.value
-  canvas.width = canvas.clientWidth
-  canvas.height = canvas.clientHeight
-  drawPlaceholder()
+  canvasDisplay.value?.resizeToContainer()
+  canvasDisplay.value?.drawPlaceholder()
 }
 
 // 生命周期钩子
 onMounted(() => {
-  initCanvas()
+  initEngine()
   window.addEventListener('resize', onResize)
 })
 
 onUnmounted(() => {
+  eventHandler.value?.destroy()
   window.removeEventListener('resize', onResize)
 })
+
+// 向子组件提供引擎实例（未来可能需要）
+provide('canvasDisplay', canvasDisplay)
+provide('eventHandler', eventHandler)
 </script>
 
 <template>
@@ -141,15 +81,7 @@ onUnmounted(() => {
 
     <!-- 主画布区域 - 白色背景 -->
     <div class="canvas-wrapper">
-      <canvas
-        ref="canvasRef"
-        class="main-canvas"
-        @mousedown="onMouseDown"
-        @mousemove="onMouseMove"
-        @mouseup="onMouseUp"
-        @mouseleave="onMouseUp"
-        @wheel="onWheel"
-      />
+      <canvas ref="canvasRef" class="main-canvas" />
     </div>
 
     <!-- 状态栏 - 浅灰色背景，图片信息占位 -->
@@ -159,19 +91,19 @@ onUnmounted(() => {
         <div class="image-info">
           <div class="info-item">
             <div class="info-label">文件名</div>
-            <div class="info-value">未加载</div>
+            <div class="info-value">{{ imageInfo.fileName }}</div>
           </div>
           <div class="info-item">
             <div class="info-label">尺寸</div>
-            <div class="info-value">- × -</div>
+            <div class="info-value">{{ imageInfo.dimensions }}</div>
           </div>
           <div class="info-item">
             <div class="info-label">格式</div>
-            <div class="info-value">-</div>
+            <div class="info-value">{{ imageInfo.format }}</div>
           </div>
           <div class="info-item">
             <div class="info-label">大小</div>
-            <div class="info-value">- KB</div>
+            <div class="info-value">{{ imageInfo.size }}</div>
           </div>
         </div>
         <!-- 缩放和平移信息 -->
