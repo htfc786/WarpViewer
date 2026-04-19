@@ -2,7 +2,7 @@
 import { ref, provide, onMounted, onUnmounted } from 'vue'
 import { CanvasDisplay, type Transform } from './engine/CanvasDisplay'
 import { EventHandler } from './engine/EventHandler'
-import { calculateImageFitTransform } from '../utils/imageFit'
+import { calculateAdaptiveTransform } from '../utils/imageFit'
 
 // Canvas 引用
 const canvasRef = ref<HTMLCanvasElement | null>(null)
@@ -98,12 +98,21 @@ const handleFileSelect = (event: Event) => {
       // console.log('[MainViewer] canvas dimensions:', { width: canvas.width, height: canvas.height, clientWidth: canvas.clientWidth, clientHeight: canvas.clientHeight })
       // console.log('[MainViewer] image dimensions:', { width: img.width, height: img.height })
 
-      // 使用工具函数计算自适应变换
-      const fitTransform = calculateImageFitTransform(
+      // 使用完整自适应工具函数计算变换（支持长图判断）
+      const fitTransform = calculateAdaptiveTransform(
         img.width,
         img.height,
         canvas.width,
-        canvas.height
+        canvas.height,
+        {
+          sizeThreshold: 1024,
+          ratioThreshold: 0.4,
+          longImageDisplayRatio: 0.6,
+          longImageMarginRatio: 0.2,
+          boundaryBuffer: 1,
+          minScale: 0.1,
+          maxScale: 10
+        }
       )
 
       const newTransform: Transform = {
