@@ -12,6 +12,7 @@ export class CanvasDisplay {
   private canvas: HTMLCanvasElement
   private ctx: CanvasRenderingContext2D
   private transform: Transform = { translateX: 0, translateY: 0, scale: 1 }
+  private currentImage: HTMLImageElement | null = null
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -36,6 +37,7 @@ export class CanvasDisplay {
     if (transform.translateX !== undefined) this.transform.translateX = transform.translateX
     if (transform.translateY !== undefined) this.transform.translateY = transform.translateY
     if (transform.scale !== undefined) this.transform.scale = Math.max(0.1, Math.min(10, transform.scale))
+    this.draw()
   }
 
   /**
@@ -45,23 +47,6 @@ export class CanvasDisplay {
     return { ...this.transform }
   }
 
-  /**
-   * 清除画布并应用当前变换矩阵
-   */
-  private applyTransform(): void {
-    const { width, height } = this.canvas
-    this.ctx.clearRect(0, 0, width, height)
-    this.ctx.save()
-    this.ctx.translate(this.transform.translateX, this.transform.translateY)
-    this.ctx.scale(this.transform.scale, this.transform.scale)
-  }
-
-  /**
-   * 恢复变换矩阵
-   */
-  private restoreTransform(): void {
-    this.ctx.restore()
-  }
 
   /**
    * 绘制占位背景（白色背景 + 提示文字） - 不受变换影响
@@ -83,12 +68,67 @@ export class CanvasDisplay {
   }
 
   /**
-   * 绘制图片（未来实现）
+   * 设置当前图片并绘制
    */
-  drawImage(image: HTMLImageElement): void {
-    this.applyTransform()
-    // 绘制图片逻辑（后续实现）
-    this.restoreTransform()
+  setImage(image: HTMLImageElement): void {
+    this.currentImage = image
+    this.draw()
+  }
+
+  /**
+   * 清除当前图片
+   */
+  clearImage(): void {
+    this.currentImage = null
+    this.drawPlaceholder()
+  }
+
+  /**
+   * 获取当前图片
+   */
+  getImage(): HTMLImageElement | null {
+    return this.currentImage
+  }
+
+  /**
+   * 绘制当前内容（图片或占位）
+   */
+  draw(): void {
+    if (this.currentImage) {
+      this.drawImage(this.currentImage)
+    } else {
+      this.drawPlaceholder()
+    }
+  }
+
+  /**
+   * 绘制图片（应用变换）
+   */
+  private drawImage(image: HTMLImageElement): void {
+    const { width: canvasWidth, height: canvasHeight } = this.canvas
+    console.log('[CanvasDisplay] drawImage:', {
+      canvasWidth,
+      canvasHeight,
+      transform: this.transform,
+      imageSize: { width: image.width, height: image.height }
+    })
+    this.ctx.clearRect(0, 0, canvasWidth, canvasHeight)
+    this.ctx.save()
+    this.ctx.translate(this.transform.translateX, this.transform.translateY)
+    this.ctx.scale(this.transform.scale, this.transform.scale)
+
+    // 计算图片居中位置（在变换后的坐标系中）
+    const imgWidth = image.width
+    const imgHeight = image.height
+
+    // 图片绘制位置（居中）
+    const x = -imgWidth / 2
+    const y = -imgHeight / 2
+    console.log('[CanvasDisplay] image position:', { x, y })
+
+    this.ctx.drawImage(image, x, y, imgWidth, imgHeight)
+
+    this.ctx.restore()
   }
 
   /**

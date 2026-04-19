@@ -5,6 +5,8 @@ import { EventHandler } from './engine/EventHandler'
 
 // Canvas 引用
 const canvasRef = ref<HTMLCanvasElement | null>(null)
+// 隐藏的文件输入元素
+const fileInputRef = ref<HTMLInputElement | null>(null)
 
 // 引擎实例
 const canvasDisplay = ref<CanvasDisplay | null>(null)
@@ -13,7 +15,7 @@ const eventHandler = ref<EventHandler | null>(null)
 // 当前变换状态（用于状态栏显示）
 const transform = ref<Transform>({ translateX: 0, translateY: 0, scale: 1 })
 
-// 图片信息占位（未来可填充真实数据）
+// 图片信息
 const imageInfo = ref({
   fileName: '未加载',
   dimensions: '- × -',
@@ -34,8 +36,8 @@ const initEngine = () => {
     initialTransform: transform.value,
     onTransformChange: (newTransform) => {
       transform.value = newTransform
-      // 变换改变时重绘占位（后续可绘制图片）
-      canvasDisplay.value?.drawPlaceholder()
+      // 变换改变时重绘当前内容（图片或占位）
+      canvasDisplay.value?.setTransform(newTransform)
     },
   })
 
@@ -46,7 +48,7 @@ const initEngine = () => {
 // 窗口大小变化时重新调整画布
 const onResize = () => {
   canvasDisplay.value?.resizeToContainer()
-  canvasDisplay.value?.drawPlaceholder()
+  canvasDisplay.value?.draw()
 }
 
 // 生命周期钩子
@@ -60,6 +62,60 @@ onUnmounted(() => {
   window.removeEventListener('resize', onResize)
 })
 
+// 打开文件选择对话框
+const openFilePicker = () => {
+  fileInputRef.value?.click()
+}
+
+// 处理文件选择
+const handleFileSelect = (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+
+  // 更新图片信息
+  imageInfo.value = {
+    fileName: file.name,
+    dimensions: '- × -', // 加载后更新
+    format: file.type || '未知',
+    size: `${(file.size / 1024).toFixed(1)} KB`,
+  }
+
+  // 直接使用 Object URL 绘制到 canvas
+  const objectUrl = URL.createObjectURL(file)
+  const img = new Image()
+  img.onload = () => {
+    // 更新尺寸信息
+    imageInfo.value.dimensions = `${img.width} × ${img.height}`
+    // 设置图片到画布
+    canvasDisplay.value?.setImage(img)
+    // 重置变换到初始状态（居中显示）
+    const canvas = canvasRef.value
+    if (canvas) {
+      console.log('[MainViewer] canvas dimensions:', { width: canvas.width, height: canvas.height, clientWidth: canvas.clientWidth, clientHeight: canvas.clientHeight })
+      const centerX = canvas.width / 2
+      const centerY = canvas.height / 2
+      const newTransform: Transform = {
+        translateX: centerX,
+        translateY: centerY,
+        scale: 1,
+      }
+      console.log('[MainViewer] new transform for centering:', newTransform)
+      transform.value = newTransform
+      // 同时更新 CanvasDisplay 和 EventHandler 的变换
+      canvasDisplay.value?.setTransform(newTransform)
+      eventHandler.value?.setTransform(newTransform)
+    }
+    // 释放 Object URL
+    URL.revokeObjectURL(objectUrl)
+  }
+  img.onerror = () => {
+    alert('图片加载失败')
+    URL.revokeObjectURL(objectUrl)
+  }
+  img.src = objectUrl
+}
+
 // 向子组件提供引擎实例（未来可能需要）
 provide('canvasDisplay', canvasDisplay)
 provide('eventHandler', eventHandler)
@@ -69,8 +125,16 @@ provide('eventHandler', eventHandler)
   <div class="viewer-container">
     <!-- 工具栏 - 浅灰色背景 -->
     <div class="toolbar">
-      <!-- 打开文件按钮（纯样式） -->
-      <button class="open-file-btn">打开文件</button>
+      <!-- 打开文件按钮 -->
+      <button class="open-file-btn" @click="openFilePicker">打开文件</button>
+      <!-- 隐藏的文件输入 -->
+      <input
+        ref="fileInputRef"
+        type="file"
+        accept="image/*"
+        style="display: none"
+        @change="handleFileSelect"
+      />
       <!-- 其他工具占位 -->
       <div class="toolbar-placeholder">
         <span>缩放</span>
