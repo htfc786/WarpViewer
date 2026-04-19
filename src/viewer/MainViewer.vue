@@ -2,6 +2,7 @@
 import { ref, provide, onMounted, onUnmounted } from 'vue'
 import { CanvasDisplay, type Transform } from './engine/CanvasDisplay'
 import { EventHandler } from './engine/EventHandler'
+import { calculateImageFitTransform } from '../utils/imageFit'
 
 // Canvas 引用
 const canvasRef = ref<HTMLCanvasElement | null>(null)
@@ -89,18 +90,28 @@ const handleFileSelect = (event: Event) => {
     imageInfo.value.dimensions = `${img.width} × ${img.height}`
     // 设置图片到画布
     canvasDisplay.value?.setImage(img)
-    // 重置变换到初始状态（居中显示）
+    // 计算自适应缩放和居中位置
     const canvas = canvasRef.value
     if (canvas) {
-      console.log('[MainViewer] canvas dimensions:', { width: canvas.width, height: canvas.height, clientWidth: canvas.clientWidth, clientHeight: canvas.clientHeight })
-      const centerX = canvas.width / 2
-      const centerY = canvas.height / 2
+      // 确保画布尺寸最新
+      canvasDisplay.value?.resizeToContainer()
+      // console.log('[MainViewer] canvas dimensions:', { width: canvas.width, height: canvas.height, clientWidth: canvas.clientWidth, clientHeight: canvas.clientHeight })
+      // console.log('[MainViewer] image dimensions:', { width: img.width, height: img.height })
+
+      // 使用工具函数计算自适应变换
+      const fitTransform = calculateImageFitTransform(
+        img.width,
+        img.height,
+        canvas.width,
+        canvas.height
+      )
+
       const newTransform: Transform = {
-        translateX: centerX,
-        translateY: centerY,
-        scale: 1,
+        translateX: fitTransform.translateX,
+        translateY: fitTransform.translateY,
+        scale: fitTransform.scale,
       }
-      console.log('[MainViewer] new transform for centering:', newTransform)
+      console.log('[MainViewer] new transform for fitting:', newTransform)
       transform.value = newTransform
       // 同时更新 CanvasDisplay 和 EventHandler 的变换
       canvasDisplay.value?.setTransform(newTransform)
